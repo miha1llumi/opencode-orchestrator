@@ -11,7 +11,7 @@ import { createUpdateTodoTool } from "../../src/tools/update-todo.js";
 import { TodoManager } from "../../src/core/todo/todo-manager.js";
 import { OUTPUT_LABEL } from "../../src/shared/index.js";
 
-type Execute = (args: Record<string, unknown>, context: { directory: string }) => Promise<string>;
+type Execute = (args: Record<string, unknown>, context: { directory: string; sessionID?: string }) => Promise<string>;
 
 describe("update_todo", () => {
     let directory: string;
@@ -87,5 +87,33 @@ describe("update_todo", () => {
         await execute({ action: "update", task: "Task", status: "pending" }, { directory });
 
         expect(spy).toHaveBeenCalledWith("Task", "pending");
+    });
+
+    it("isolates todos per session inside one project directory", async () => {
+        const sharedTodo = writeTodo("- [ ] Shared task");
+        const sessionsDir = join(directory, ".opencode", "todo-sessions");
+        mkdirSync(sessionsDir, { recursive: true });
+        const todoA = join(sessionsDir, "ses_a.md");
+        const todoB = join(sessionsDir, "ses_b.md");
+        writeFileSync(todoA, "- [ ] Task A");
+        writeFileSync(todoB, "- [ ] Task B");
+
+        await execute({ action: "update", task: "Task A", status: "completed" }, { directory, sessionID: "ses_a" });
+        await execute({ action: "add", task: "Task B", subtask: "Sub B" }, { directory, sessionID: "ses_b" });
+
+        expect(readFileSync(todoA, "utf8")).toBe("- [x] Task A");
+        expect(readFileSync(todoB, "utf8")).toBe("- [ ] Task B\n  - [ ] Sub B");
+        expect(readFileSync(sharedTodo, "utf8")).toBe("- [ ] Shared task");
+    });
+
+    it("sanitizes session IDs before building the session TODO path", async () => {
+        const sessionsDir = join(directory, ".opencode", "todo-sessions");
+        mkdirSync(sessionsDir, { recursive: true });
+        const todoPath = join(sessionsDir, "ses_evil_x.md");
+        writeFileSync(todoPath, "- [ ] Safe task");
+
+        await execute({ action: "update", task: "Safe task", status: "progress" }, { directory, sessionID: "ses/evil\\x" });
+
+        expect(readFileSync(todoPath, "utf8")).toBe("- [/] Safe task");
     });
 });

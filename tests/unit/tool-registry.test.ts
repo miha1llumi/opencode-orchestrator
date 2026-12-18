@@ -70,19 +70,20 @@ describe("host tool adapter", () => {
         expect(added[0].input.required?.sort()).toEqual(["action", "task"]);
     });
 
-    it("runs the tool against the plugin's directory and wraps the text result as content", async () => {
+    it("runs the tool against the calling session's TODO file and wraps the text result as content", async () => {
         const directory = mkdtempSync(join(tmpdir(), "tool-registry-run-"));
         directories.push(directory);
-        mkdirSync(join(directory, ".opencode"), { recursive: true });
-        writeFileSync(join(directory, ".opencode", "todo.md"), "- [ ] Ship it");
+        const sessionsDir = join(directory, ".opencode", "todo-sessions");
+        mkdirSync(sessionsDir, { recursive: true });
+        writeFileSync(join(sessionsDir, "s1.md"), "- [ ] Ship it");
         const { added } = await register(directory);
 
         const result = await added[0].execute(
             { action: "update", task: "Ship it", status: "completed" },
-            { sessionID: "s1", messageID: "m1", agent: "Worker", signal: new AbortController().signal },
+            { sessionID: "s1", messageID: "m1", agent: "Worker", signal: new AbortController().signal, directory },
         );
 
         expect(result.content).toContain('Updated task status: "Ship it" -> completed');
-        expect(readFileSync(join(directory, ".opencode", "todo.md"), "utf8")).toBe("- [x] Ship it");
+        expect(readFileSync(join(sessionsDir, "s1.md"), "utf8")).toBe("- [x] Ship it");
     });
 });

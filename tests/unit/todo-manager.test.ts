@@ -48,6 +48,25 @@ describe("getInstance", () => {
         expect(fs.readFileSync(path.join(otherDir, ".opencode", "todo.md"), "utf8")).toBe("- [x] Task 1");
         expect(readTodo()).toBe("# Initial TODO\n- [ ] Task 1");
     });
+
+    it("keys explicit per-session files independently of the project directory", async () => {
+        const sessionA = path.join(testDir, ".opencode", "todo-sessions", "ses_a.md");
+        const sessionB = path.join(testDir, ".opencode", "todo-sessions", "ses_b.md");
+        fs.mkdirSync(path.dirname(sessionA), { recursive: true });
+        fs.writeFileSync(sessionA, "- [ ] Task 1");
+        fs.writeFileSync(sessionB, "- [ ] Task 1");
+
+        const managerA = TodoManager.getInstance(testDir, sessionA);
+        const managerB = TodoManager.getInstance(testDir, sessionB);
+        expect(TodoManager.getInstance(testDir, sessionA)).toBe(managerA);
+        expect(managerA).not.toBe(managerB);
+        expect(managerA).not.toBe(TodoManager.getInstance(testDir));
+
+        expect(await managerA.updateItem("Task 1", "completed")).toBe(true);
+        expect(fs.readFileSync(sessionA, "utf8")).toBe("- [x] Task 1");
+        expect(fs.readFileSync(sessionB, "utf8")).toBe("- [ ] Task 1");
+        expect(readTodo()).toBe("# Initial TODO\n- [ ] Task 1");
+    });
 });
 
 describe("updateItem", () => {

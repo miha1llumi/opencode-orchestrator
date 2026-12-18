@@ -4,9 +4,17 @@
  * Performs incremental updates to .opencode/todo.md
  */
 
+import * as path from "node:path";
 import { tool, type ToolDefinition } from "../host/tool.js";
 import { TodoManager } from "../core/todo/todo-manager.js";
 import { OUTPUT_LABEL, TODO_CONSTANTS } from "../shared/index.js";
+
+/** Session-scoped TODO file: sessions in the same directory must not share tasks. */
+function sessionTodoFile(directory: string, sessionID: string | undefined): string | undefined {
+    const sessionKey = typeof sessionID === "string" ? sessionID.trim().replace(/[^A-Za-z0-9_.-]/g, "_") : "";
+    if (!sessionKey) return undefined;
+    return path.join(directory, ".opencode", "todo-sessions", `${sessionKey}.md`);
+}
 
 export const createUpdateTodoTool = (): ToolDefinition => tool({
     description: "Update the status of a task in .opencode/todo.md or add a sub-task. Use this for incremental updates instead of rewriting the whole file.",
@@ -17,8 +25,9 @@ export const createUpdateTodoTool = (): ToolDefinition => tool({
         subtask: tool.schema.string().optional().describe("Description of the new sub-task (for 'add' action)"),
     },
     async execute(args, context) {
-        // OpenCode passes the directory of the session that called the tool.
-        const manager = TodoManager.getInstance(context.directory);
+        // OpenCode passes the session and its directory: the TODO file is keyed by
+        // both so concurrent sessions in one project do not overwrite each other.
+        const manager = TodoManager.getInstance(context.directory, sessionTodoFile(context.directory, context.sessionID));
 
         if (args.action === "update") {
             if (!args.status) return `${OUTPUT_LABEL.ERROR} 'status' is required for update action.`;

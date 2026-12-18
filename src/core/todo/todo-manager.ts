@@ -1,6 +1,7 @@
 /**
- * TodoManager - incremental edits to a project's .opencode/todo.md for the
- * update_todo tool. Writes to one file are serialized and replace it atomically.
+ * TodoManager - incremental edits to a session's TODO file for the update_todo
+ * tool. Writes to one file are serialized and replace it atomically. Without an
+ * explicit session file the manager keeps the legacy project-level .opencode/todo.md.
  */
 
 import * as fs from "node:fs";
@@ -32,24 +33,25 @@ function isUsableSearchText(text: string): boolean {
 }
 
 /**
- * One manager per project directory. A single OpenCode process can serve several
- * directories at once, so a shared instance would write one project's TODO into
- * another, and its lock must only serialize writes to the same file.
+ * One manager per TODO file. A single OpenCode process can serve several
+ * directories and several sessions in the same directory at once, so the
+ * instance key must include the session file when one is given; the lock only
+ * serializes writes to the same file.
  */
 export class TodoManager {
     private static readonly instances = new Map<string, TodoManager>();
     private readonly todoPath: string;
     private lock: Promise<unknown> = Promise.resolve();
 
-    private constructor(directory: string) {
-        this.todoPath = path.join(directory, PATHS.TODO);
+    private constructor(directory: string, todoFile?: string) {
+        this.todoPath = todoFile ? path.resolve(todoFile) : path.join(directory, PATHS.TODO);
     }
 
-    public static getInstance(directory: string): TodoManager {
-        const key = path.resolve(directory);
+    public static getInstance(directory: string, todoFile?: string): TodoManager {
+        const key = todoFile ? path.resolve(todoFile) : path.resolve(directory);
         let manager = TodoManager.instances.get(key);
         if (!manager) {
-            manager = new TodoManager(key);
+            manager = new TodoManager(key, todoFile);
             TodoManager.instances.set(key, manager);
         }
         return manager;
